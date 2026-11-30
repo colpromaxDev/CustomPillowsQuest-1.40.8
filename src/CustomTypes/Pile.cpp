@@ -1,32 +1,31 @@
 #include "CustomTypes/Pile.hpp"
-#include "logging.hpp"
 
 #include "UnityEngine/Transform.hpp"
 #include "UnityEngine/GameObject.hpp"
 
+#include "logging.hpp"
+
 DEFINE_TYPE(CustomPillows, Pile);
 
 namespace CustomPillows {
-    
-    void Pile::Awake() {
-        DEBUG("Awake");
-        pillows = get_gameObject()->GetComponentsInChildren<Pillow*>(true);
-        DEBUG("Done");
+    void Pile::Inject(TexturePool* texturePool) {
+        _texturePool = texturePool;
     }
-    
+
     void Pile::Start() {
-        if (!texturePool) {
+        if (!_texturePool) {
             DEBUG("There is no texture pool, not auto changing the texture");
             return;
         }
-        
-        DEBUG("PillowCount: {}", pillows.Length());
-        Pile::Shuffle();
+
+        DEBUG("PillowCount: {}", pillows.size());
+        Shuffle();
     }
 
     void Pile::Shuffle() {
+        if (!_texturePool || !pillows) return;
         for (auto pillow : pillows) {
-            pillow->SetTexture(texturePool->GetTexture(""));
+            pillow->SetTexture(_texturePool->GetTexture(""));
         }
     }
 

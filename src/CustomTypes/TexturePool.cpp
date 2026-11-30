@@ -1,86 +1,80 @@
 #include "CustomTypes/TexturePool.hpp"
 #include "Utils/FileUtils.hpp"
+#include "Utils/UnityUtils.hpp"
 #include "static-defines.hpp"
 #include "config.hpp"
-#include "logging.hpp"
-#include "questui/shared/BeatSaberUI.hpp"
 
 #include "UnityEngine/SpriteMeshType.hpp"
 #include "UnityEngine/Rect.hpp"
 #include "UnityEngine/Vector2.hpp"
 #include "UnityEngine/Vector4.hpp"
 
-#include "System/Linq/Enumerable.hpp"
+#include <algorithm>
+#include <array>
 #include <stdlib.h>
+
+#include "logging.hpp"
 
 DEFINE_TYPE(CustomPillows, TexturePool);
 
 using namespace UnityEngine;
-using namespace QuestUI::BeatSaberUI;
 
 namespace CustomPillows {
     void TexturePool::ctor() {
-        allTextures = NameToTexture::New_ctor();
-        activeTextures = NameToTexture::New_ctor();
-        inActiveTextures = NameToTexture::New_ctor();
+        // constructs the c++ members (maps / vectors)
+        INVOKE_CTOR();
 
         loading = false;
         loaded = false;
     }
 
-    Texture2D* TexturePool::GetTexture(StringW name) {
+    Texture2D* TexturePool::GetTexture(std::string_view name) {
         Texture2D* result = Texture2D::get_blackTexture();
-        if (!name || name == "") {
+        if (name.empty()) {
             DEBUG("Name was empty, getting a random texture");
-            if (activeTexturesArray.Length() > 0) {
+            if (!activeNames.empty()) {
                 // choose a random one from active
-                result = activeTexturesArray[rand() % activeTexturesArray.Length()].value;
+                auto& chosen = activeNames[rand() % activeNames.size()];
+                auto itr = allTextures.find(chosen);
+                if (itr != allTextures.end() && itr->second.isAlive()) {
+                    result = itr->second.ptr();
+                }
             }
-        } else if (allTextures->ContainsKey(name)) {
+        } else {
             // give the exact one from all
-            result = allTextures->get_Item(name);
+            auto itr = allTextures.find(name);
+            if (itr != allTextures.end() && itr->second.isAlive()) {
+                result = itr->second.ptr();
+            }
         }
         return result;
     }
 
-    Sprite* TexturePool::GetSprite(StringW name) {
+    Sprite* TexturePool::GetSprite(std::string_view name) {
         auto texture = GetTexture(name);
         return Sprite::Create(texture, Rect(0.0f, 0.0f, (float)texture->get_width(), (float)texture->get_height()), Vector2(0.5f,0.5f), 1024.0f, 1u, SpriteMeshType::FullRect, Vector4(0.0f, 0.0f, 0.0f, 0.0f), false);
     }
 
-    void TexturePool::ActivateTexture(StringW name) {
-        INFO("Activating Texture `{}`", static_cast<std::string>(name));
-        auto texture = allTextures->get_Item(name);
-        if (inActiveTextures->ContainsKey(name)) {
-            inActiveTextures->Remove(name);
+    void TexturePool::ActivateTexture(std::string_view name) {
+        INFO("Activating Texture `{}`", name);
+        if (allTextures.find(name) == allTextures.end()) return;
+
+        std::erase(inactiveNames, name);
+        if (std::find(activeNames.begin(), activeNames.end(), name) == activeNames.end()) {
+            activeNames.emplace_back(name);
         }
-        
-        activeTextures->Add(name, texture);
-        UpdateArrays();
     }
 
-    void TexturePool::DeactivateTexture(StringW name) {
-        INFO("Deactivating Texture `{}`", static_cast<std::string>(name));
-        auto texture = allTextures->get_Item(name);
-        if (activeTextures->ContainsKey(name)) {
-            activeTextures->Remove(name);
+    void TexturePool::DeactivateTexture(std::string_view name) {
+        INFO("Deactivating Texture `{}`", name);
+        if (allTextures.find(name) == allTextures.end()) return;
+
+        std::erase(activeNames, name);
+        if (std::find(inactiveNames.begin(), inactiveNames.end(), name) == inactiveNames.end()) {
+            inactiveNames.emplace_back(name);
         }
-
-        inActiveTextures->Add(name, texture);
-        UpdateArrays();
     }
 
-    void TexturePool::UpdateArrays() {
-        auto activeEnumerator = activeTextures->GetEnumerator();
-        std::vector<TexturePool::NameToTexturePair> activePairs;
-        while (activeEnumerator.MoveNext()) activePairs.push_back(activeEnumerator.get_Current()); 
-        activeTexturesArray = il2cpp_utils::vectorToArray(activePairs);
-
-        auto inActiveEnumerator = inActiveTextures->GetEnumerator();
-        std::vector<TexturePool::NameToTexturePair> inActivePairs;
-        while (inActiveEnumerator.MoveNext()) inActivePairs.push_back(inActiveEnumerator.get_Current()); 
-        inActiveTexturesArray = il2cpp_utils::vectorToArray(inActivePairs);
-    }
     custom_types::Helpers::Coroutine TexturePool::LoadTextures(std::function<void(void)> onFinished) {
         if (loading || loaded) co_return;
         loading = true;
@@ -92,7 +86,7 @@ namespace CustomPillows {
         DEBUG("Found {} files in " IMAGEPATH, all.size());
         // yield since we just traversed the folder
         co_yield nullptr;
-        
+
         static std::array<std::string, 3> allowedExtensions {
             "png", "jpg", "jpeg"
         };
@@ -113,11 +107,16 @@ namespace CustomPillows {
 
             // load texture
             auto tex = FileUtils::FileToTexture(IMAGEPATH + file);
-            std::string_view justFileName = FileUtils::GetFileName(file, true);
+            if (!tex) {
+                ERROR("Could not load texture from file {}", file);
+                continue;
+            }
 
-            allTextures->Add(justFileName, tex);
+            std::string justFileName{FileUtils::GetFileName(file, true)};
+            allTextures.erase(justFileName);
+            allTextures.emplace(justFileName, tex);
+
             auto activeItr = std::find(config.lastActiveTextures.begin(), config.lastActiveTextures.end(), justFileName);
-
             if (activeItr != config.lastActiveTextures.end()) {
                 // if found, it's active!
                 ActivateTexture(justFileName);
@@ -134,19 +133,23 @@ namespace CustomPillows {
 
         loaded = true;
 
-        if (onFinished) 
+        if (onFinished)
             onFinished();
 
         loading = false;
         co_return;
     }
 
-    void TexturePool::OnDestroy() {
-        auto enumerator = allTextures->GetEnumerator();
-        while (enumerator.MoveNext()) {
-            auto entry = enumerator.get_Current();
-            Object::DestroyImmediate(entry.value);
-            entry.value = nullptr;
+    void TexturePool::Dispose() {
+        for (auto& [name, texture] : allTextures) {
+            if (texture.isAlive()) {
+                UnityEngine::Object::DestroyImmediate(texture.ptr());
+            }
         }
+        allTextures.clear();
+        activeNames.clear();
+        inactiveNames.clear();
+        loading = false;
+        loaded = false;
     }
 }
