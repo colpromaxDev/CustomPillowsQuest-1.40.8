@@ -2,11 +2,12 @@
 
 #include <fstream>
 #include <dirent.h>
-#include "logging.hpp"
 
 #include "UnityEngine/TextureFormat.hpp"
 #include "UnityEngine/TextureWrapMode.hpp"
 #include "UnityEngine/ImageConversion.hpp"
+
+#include "logging.hpp"
 
 namespace FileUtils {
     std::string_view GetFileName(std::string_view path, bool removeExtension)
@@ -61,9 +62,17 @@ namespace FileUtils {
     UnityEngine::Texture2D* FileToTexture(std::string_view path) {
         DEBUG("Loading texture @ {}", path);
         std::ifstream instream(path, std::ios::in | std::ios::binary | std::ios::ate);
+        if (!instream) {
+            ERROR("Could not open {}", path);
+            return nullptr;
+        }
         unsigned long size = instream.tellg();
+        if (size == 0) {
+            ERROR("{} is empty", path);
+            return nullptr;
+        }
         instream.seekg(0, instream.beg);
-        
+
         // this way we skip the copy step from vector to array, and just read directly into the array, making it quicker
         ArrayW<uint8_t> bytes = ArrayW<uint8_t>(static_cast<il2cpp_array_size_t>(size));
         instream.read(reinterpret_cast<char*>(&bytes[0]), size);
