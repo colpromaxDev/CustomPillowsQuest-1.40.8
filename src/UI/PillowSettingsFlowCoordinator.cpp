@@ -1,31 +1,37 @@
 #include "UI/PillowSettingsFlowCoordinator.hpp"
 
-#include "HMUI/ViewController_AnimationDirection.hpp"
-#include "HMUI/ViewController_AnimationType.hpp"
+#include "UnityEngine/GameObject.hpp"
+#include "HMUI/ViewController.hpp"
 
-#include "questui/shared/BeatSaberUI.hpp"
+#include "logging.hpp"
 
 DEFINE_TYPE(CustomPillows, PillowSettingsFlowCoordinator);
 
-using namespace QuestUI::BeatSaberUI;
-
 namespace CustomPillows {
-    void PillowSettingsFlowCoordinator::DidActivate(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling) {
-        if (firstActivation) {
-            textureSelectionViewController = CreateViewController<CustomPillows::TextureSelectionViewController*>();
-            configViewController = CreateViewController<CustomPillows::ConfigViewController*>();
+    void PillowSettingsFlowCoordinator::Inject(ConfigViewController* configViewController, TextureSelectionViewController* textureSelectionViewController) {
+        INFO("PillowSettingsFlowCoordinator Inject");
+        this->configViewController = configViewController;
+        this->textureSelectionViewController = textureSelectionViewController;
+    }
 
+    void PillowSettingsFlowCoordinator::PresentFrom(HMUI::FlowCoordinator* parent) {
+        _parent = parent;
+        parent->PresentFlowCoordinator(this, nullptr, HMUI::ViewController::AnimationDirection::Horizontal, false, false);
+    }
+
+    void PillowSettingsFlowCoordinator::DidActivate(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling) {
+        INFO("PillowSettingsFlowCoordinator DidActivate (first: {})", firstActivation);
+        if (firstActivation) {
             ProvideInitialViewControllers(textureSelectionViewController, nullptr, configViewController, nullptr, nullptr);
             set_showBackButton(true);
             SetTitle("Custom Pillows", HMUI::ViewController::AnimationType::In);
         }
-        
+
         configViewController->get_gameObject()->SetActive(true);
     }
-    
+
     void PillowSettingsFlowCoordinator::BackButtonWasPressed(HMUI::ViewController* topViewController) {
         configViewController->get_gameObject()->SetActive(false);
-        parentFlowCoordinator->DismissFlowCoordinator(this, HMUI::ViewController::AnimationDirection::Horizontal, nullptr, false);
+        _parent->DismissFlowCoordinator(this, HMUI::ViewController::AnimationDirection::Horizontal, nullptr, false);
     }
-
 }
