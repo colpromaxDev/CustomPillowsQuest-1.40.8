@@ -2,10 +2,11 @@
   "_QPVersion": "0.1.1",
   "name": "${mod_name}",
   "id": "${mod_id}",
+  "modloader": "Scotland2",
   "author": "RedBrumbler",
   "version": "${version}",
   "packageId": "com.beatgames.beatsaber",
-  "packageVersion": "1.25.1",
+  "packageVersion": "1.40.8_7379",
   "coverImage": "cover.png",
   "description": "Custom Pillow mod for Quest\nOriginal by Toni Macaroni for PC",
   "dependencies": [],
@@ -40,5 +41,9 @@
       "name": "loss.json",
       "destination": "/sdcard/ModData/com.beatgames.beatsaber/Mods/CustomPillows/constellations/loss.json"
     }
-  ]
+  ],
+  "lateModFiles": [
+    "${binary}"
+  ],
+  "copyExtensions": []
 }

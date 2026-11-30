@@ -1,55 +1,83 @@
 {
+  "version": "0.4.0",
   "sharedDir": "shared",
   "dependenciesDir": "extern",
   "info": {
     "name": "Custom Pillows",
     "id": "custom-pillows",
-    "version": "1.0.3",
+    "version": "1.1.0",
     "url": "https://github.com/RedBrumbler/CustomPillowsQuest",
     "additionalData": {
-      "overrideSoName": "libcustompillows.so"
+      "overrideSoName": "libcustompillows.so",
+      "cmake": true
     }
+  },
+  "workspace": {
+    "scripts": {
+      "build": [
+        "pwsh ./scripts/build.ps1"
+      ],
+      "clean": [
+        "pwsh ./scripts/build.ps1 -clean"
+      ],
+      "copy": [
+        "pwsh ./scripts/copy.ps1"
+      ],
+      "log": [
+        "pwsh ./scripts/log.ps1"
+      ],
+      "qmod": [
+        "pwsh ./scripts/build.ps1 -clean",
+        "qpm qmod manifest",
+        "pwsh ./scripts/createqmod.ps1 CustomPillows -clean"
+      ]
+    },
+    "ndk": "^27.3.13750724",
+    "qmodIncludeDirs": [
+      "./build",
+      "./extern/libs"
+    ],
+    "qmodIncludeFiles": [],
+    "qmodOutput": "./CustomPillows.qmod"
   },
   "dependencies": [
     {
       "id": "beatsaber-hook",
-      "versionRange": "^3.14.0",
-      "additionalData": {
-        "extraFiles": [
-          "src/inline-hook"
-        ]
-      }
+      "versionRange": "^6.4.2",
+      "additionalData": {}
     },
     {
-      "id": "codegen",
-      "versionRange": "^0.28.0",
+      "id": "bs-cordl",
+      "versionRange": "4008.*",
       "additionalData": {}
     },
     {
       "id": "custom-types",
-      "versionRange": "^0.15.21",
+      "versionRange": "^0.18.3",
       "additionalData": {}
     },
     {
-      "id": "questui",
-      "versionRange": "^0.17.4",
+      "id": "scotland2",
+      "versionRange": "^0.1.6",
+      "additionalData": {
+        "includeQmod": false,
+        "private": true
+      }
+    },
+    {
+      "id": "paper2_scotland2",
+      "versionRange": "^4.6.4",
       "additionalData": {}
     },
     {
-      "id": "modloader",
-      "versionRange": "^1.2.3",
+      "id": "lapiz",
+      "versionRange": "^0.2.23",
       "additionalData": {}
     },
     {
-      "id": "libil2cpp",
-      "versionRange": "^0.2.3",
-      "additionalData": {}
-    },
-    {
-      "id": "paper",
-      "versionRange": "^1.2.9",
+      "id": "bsml",
+      "versionRange": "^0.4.55",
       "additionalData": {}
     }
-  ],
-  "additionalData": {}
+  ]
 }

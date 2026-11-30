@@ -59,3 +59,13 @@ An example of a valid json that spawns 1 pillow right in front of the player is 
 * [Sc2ad](https://github.com/sc2ad)  - [codegen](https://github.com/sc2ad/BeatSaber-Quest-Codegen)
 * [Sc2ad](https://github.com/sc2ad)  - [custom types](https://github.com/sc2ad/Il2CppQuestTypePatching)
 * [ToniMacaroni](https://github.com/ToniMacaroni) - [Original Idea](https://github.com/ToniMacaroni/CustomPillows)
+
+## Building
+
+This branch targets Beat Saber 1.40.8_7379 (Scotland2 modloader). See [MIGRATION_NOTES.md](MIGRATION_NOTES.md) for the details of the port and known risk areas.
+
+```
+qpm restore
+qpm s build
+qpm s qmod
+```
