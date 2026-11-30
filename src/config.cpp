@@ -1,95 +1,123 @@
 #include "config.hpp"
-#include "logging.hpp"
-#include "beatsaber-hook/shared/config/config-utils.hpp"
+#include "static-defines.hpp"
 
 #include "beatsaber-hook/shared/rapidjson/include/rapidjson/document.h"
+#include "beatsaber-hook/shared/rapidjson/include/rapidjson/prettywriter.h"
+#include "beatsaber-hook/shared/rapidjson/include/rapidjson/stringbuffer.h"
 
-extern ModInfo modInfo;
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "logging.hpp"
+
 Config config;
-
-Configuration& getConfig()
-{
-    static Configuration config(modInfo);
-    config.Load();
-    return config;
-}
-
-rapidjson::Value GetTexturesArray(rapidjson::Document::AllocatorType& allocator)
-{
-    rapidjson::Value array(rapidjson::kArrayType);
-    for (auto& tex : config.lastActiveTextures)
-    {
-        rapidjson::Value texVal(tex.c_str(), tex.size(), allocator);
-        array.PushBack(texVal, allocator);
-    }
-
-    return array;
-}
 
 void SaveConfig()
 {
     INFO("Saving Configuration...");
-    rapidjson::Document& doc = getConfig().config;
-    doc.RemoveAllMembers();
+    rapidjson::Document doc;
+    doc.SetObject();
     rapidjson::Document::AllocatorType& allocator = doc.GetAllocator();
+
     doc.AddMember("enabled", config.enabled, allocator);
     doc.AddMember("keepInLevel", config.keepInLevel, allocator);
     doc.AddMember("keepInMulti", config.keepInMulti, allocator);
-    doc.AddMember("lastActiveConstellation", config.lastActiveConstellation, allocator);
+    doc.AddMember(
+        "lastActiveConstellation",
+        rapidjson::Value(config.lastActiveConstellation.c_str(), config.lastActiveConstellation.size(), allocator),
+        allocator
+    );
 
-    std::string texString = "lastActiveTextures";
-    rapidjson::Value texName(texString.c_str(), texString.size(), allocator);
-    doc.AddMember(texName, GetTexturesArray(allocator), allocator);
+    rapidjson::Value textures(rapidjson::kArrayType);
+    for (auto& tex : config.lastActiveTextures)
+    {
+        textures.PushBack(rapidjson::Value(tex.c_str(), tex.size(), allocator), allocator);
+    }
+    doc.AddMember("lastActiveTextures", textures, allocator);
 
-    getConfig().Write();
+    rapidjson::StringBuffer buffer;
+    rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(buffer);
+    doc.Accept(writer);
+
+    std::error_code ec;
+    std::filesystem::create_directories(CONFIGDIR, ec);
+
+    std::ofstream out(CONFIGPATH, std::ios::out | std::ios::trunc);
+    if (!out)
+    {
+        ERROR("Could not open {} for writing", CONFIGPATH);
+        return;
+    }
+    out << buffer.GetString();
     INFO("Saved Configuration!");
 }
-
-std::vector<std::string> LoadActiveTextureNames(rapidjson::Value& texArray)
-{
-    std::vector<std::string> result = {};
-    assert(texArray.IsArray());
-    for (auto& val : texArray.GetArray())
-    {
-        result.push_back(val.GetString());
-    }
-
-    return result;
-}
-
-#define GETBOOL(name)                               \
-    auto itr_##name = doc.FindMember(#name);        \
-    if (itr_##name != doc.MemberEnd())                \
-        config.name = itr_##name->value.GetBool();  \
-    else                                            \
-        foundEverything = false
-
-#define GETSTRING(name)                             \
-    auto itr_##name = doc.FindMember(#name);        \
-    if (itr_##name != doc.MemberEnd())              \
-        config.name = itr_##name->value.GetString();\
-    else                                            \
-        foundEverything = false
 
 bool LoadConfig()
 {
     INFO("Loading Configuration...");
-    bool foundEverything = true;
-    rapidjson::Document& doc = getConfig().config;
 
-    GETBOOL(enabled);
-    GETBOOL(keepInLevel);
-    GETBOOL(keepInMulti);
-    GETSTRING(lastActiveConstellation);
-
-    if (doc.HasMember("lastActiveTextures") && doc["lastActiveTextures"].IsArray())
+    std::ifstream in(CONFIGPATH, std::ios::in | std::ios::binary);
+    if (!in)
     {
-        config.lastActiveTextures = LoadActiveTextureNames(doc["lastActiveTextures"]);
+        INFO("No configuration file found yet");
+        return false;
+    }
+
+    std::stringstream contents;
+    contents << in.rdbuf();
+
+    rapidjson::Document doc;
+    doc.Parse(contents.str().c_str());
+    if (doc.HasParseError() || !doc.IsObject())
+    {
+        ERROR("Configuration file could not be parsed");
+        return false;
+    }
+
+    bool foundEverything = true;
+
+    auto getBool = [&](const char* name, bool& out)
+    {
+        auto itr = doc.FindMember(name);
+        if (itr != doc.MemberEnd() && itr->value.IsBool())
+            out = itr->value.GetBool();
+        else
+            foundEverything = false;
+    };
+
+    getBool("enabled", config.enabled);
+    getBool("keepInLevel", config.keepInLevel);
+    getBool("keepInMulti", config.keepInMulti);
+
+    auto constellation = doc.FindMember("lastActiveConstellation");
+    if (constellation != doc.MemberEnd() && constellation->value.IsString())
+        config.lastActiveConstellation = constellation->value.GetString();
+    else
+        foundEverything = false;
+
+    auto textures = doc.FindMember("lastActiveTextures");
+    if (textures != doc.MemberEnd() && textures->value.IsArray())
+    {
+        config.lastActiveTextures.clear();
+        for (auto& val : textures->value.GetArray())
+        {
+            if (!val.IsString()) continue;
+            std::string name = val.GetString();
+            auto dot = name.find_last_of('.');
+            if (dot != std::string::npos) {
+                auto ext = name.substr(dot + 1);
+                for (auto& c : ext) c = tolower(c);
+                if (ext == "png" || ext == "jpg" || ext == "jpeg") name = name.substr(0, dot);
+            }
+            config.lastActiveTextures.emplace_back(name);
+        }
     }
     else
     {
         foundEverything = false;
     }
+
     if (foundEverything) INFO("Loaded Configuration!");
     return foundEverything;
 }

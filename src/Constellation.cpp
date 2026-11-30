@@ -1,10 +1,12 @@
 #include "Utils/FileUtils.hpp"
 #include "Constellation.hpp"
-#include "logging.hpp"
 #include "static-defines.hpp"
 
 #include <fstream>
+#include <sstream>
 #include <fmt/core.h>
+
+#include "logging.hpp"
 
 namespace CustomPillows {
     Constellation::Constellation() {}
@@ -19,11 +21,9 @@ namespace CustomPillows {
     {
         // get name from file
         name = val["constellationName"].GetString();
-        
+
         // get all the pillow params from the file
         const rapidjson::Value& params = val["piles"];
-        assert(params.IsArray());
-        
         pillowParams.reserve(params.Size());
 
         for (auto& param : params.GetArray())
@@ -32,22 +32,53 @@ namespace CustomPillows {
             const rapidjson::Value& pos = param["pos"];
             const rapidjson::Value& rot = param["rot"];
             //                                            small Y offset as to make it not inside the floor VVVVVVV
-            UnityEngine::Vector3 position = UnityEngine::Vector3(pos["x"].GetDouble(), pos["y"].GetDouble() + 0.1f, pos["z"].GetDouble());
-            UnityEngine::Vector3 rotation = UnityEngine::Vector3(rot["x"].GetDouble(), rot["y"].GetDouble(), rot["z"].GetDouble());
-            
+            UnityEngine::Vector3 position = UnityEngine::Vector3(static_cast<float>(pos["x"].GetDouble()), static_cast<float>(pos["y"].GetDouble()) + 0.1f, static_cast<float>(pos["z"].GetDouble()));
+            UnityEngine::Vector3 rotation = UnityEngine::Vector3(static_cast<float>(rot["x"].GetDouble()), static_cast<float>(rot["y"].GetDouble()), static_cast<float>(rot["z"].GetDouble()));
+
             // add to this constellations list of piles
             pillowParams.emplace_back(type, position, rotation);
         }
     }
 
-    Constellation Constellation::ConstellationFromFilePath(std::string_view filePath) {
+    static bool IsVec3(const rapidjson::Value& v) {
+        return v.IsObject()
+            && v.HasMember("x") && v["x"].IsNumber()
+            && v.HasMember("y") && v["y"].IsNumber()
+            && v.HasMember("z") && v["z"].IsNumber();
+    }
+
+    static bool IsValidConstellation(const rapidjson::Document& doc) {
+        if (!doc.IsObject()) return false;
+        if (!doc.HasMember("constellationName") || !doc["constellationName"].IsString()) return false;
+        if (!doc.HasMember("piles") || !doc["piles"].IsArray()) return false;
+        for (auto& param : doc["piles"].GetArray()) {
+            if (!param.IsObject()) return false;
+            if (!param.HasMember("type") || !param["type"].IsInt()) return false;
+            if (!param.HasMember("pos") || !IsVec3(param["pos"])) return false;
+            if (!param.HasMember("rot") || !IsVec3(param["rot"])) return false;
+        }
+        return true;
+    }
+
+    std::optional<Constellation> Constellation::ConstellationFromFilePath(std::string_view filePath) {
         // load the file
         INFO("Loading constellation from file {}", filePath);
-        auto contents = readfile(filePath);
+        std::ifstream file(std::string(filePath), std::ios::in | std::ios::binary);
+        if (!file) {
+            ERROR("Could not open {}", filePath);
+            return std::nullopt;
+        }
+        std::stringstream buffer;
+        buffer << file.rdbuf();
+        auto contents = buffer.str();
+
         rapidjson::Document doc;
         doc.Parse(contents.c_str());
-        assert(doc.IsObject());
-        
+        if (doc.HasParseError() || !IsValidConstellation(doc)) {
+            ERROR("{} is not a valid constellation, skipping it", filePath);
+            return std::nullopt;
+        }
+
         // create the constellation
         return Constellation(doc);
     }
@@ -63,7 +94,8 @@ namespace CustomPillows {
         
         // load all the constellations
         for (auto& file : fileNames) {
-            constellations.emplace_back(ConstellationFromFilePath(fmt::format("{}{}", folderPath, file)));
+            auto constellation = ConstellationFromFilePath(fmt::format("{}{}", folderPath, file));
+            if (constellation) constellations.emplace_back(std::move(*constellation));
         }
         
         return constellations;
